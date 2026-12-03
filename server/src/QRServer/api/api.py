@@ -5,6 +5,8 @@ from enum import Enum
 import logging
 from urllib.parse import quote
 
+from QRServer.achievements import Challenge, CHALLENGES
+from QRServer.achievements.progress_view import build_challenge_views
 from QRServer.api.auth import authenticated, decode_token, make_access_token, make_refresh_token
 from QRServer.common.utils.cache import ttl_cache
 from QRServer.config import Config
@@ -45,6 +47,7 @@ class ApiServer:
         self.app = web.Application()
         self.lobby_server = lobby_server
         self.game_server = game_server
+        self.challenges: list[Challenge] = [c() for c in CHALLENGES]
         self.runner = web.AppRunner(self.app)
         self.origin = self.config.origin.get()
         self.api_token_secret = self.config.api_token_secret.get()
@@ -88,6 +91,7 @@ class ApiServer:
 
             # Players
             web.get('/api/v1/players/{username}', self._v1_player_profile),
+            web.get('/api/v1/players/{username}/progress', self._v1_player_progress),
 
             # Achievements (there is deliberately no endpoint listing all of them)
             web.get('/api/v1/achievements/{key}', self._v1_achievement),
@@ -256,6 +260,42 @@ class ApiServer:
                 for achievement in achievements
             ],
         }
+
+    @authenticated
+    async def _v1_player_progress(self, request: web.Request, user: DbUser) -> web.Response:
+        # Progress is private.
+        # Usernames are case-sensitive.
+        if request.match_info['username'] != user.username:
+            return web.json_response(
+                {'error': 'progress is only visible to its owner', 'error_code': 'progress_forbidden'},
+                status=403,
+            )
+
+        challenges = await self._player_progress(user.user_id)
+        return web.json_response(
+            {'challenge_progresses': challenges},
+            status=200,
+            headers={
+                'Cache-Control': f'private, max-age={PROFILE_CACHE_TTL_SEC}',
+                'Vary': 'Authorization',
+            },
+        )
+
+    @ttl_cache(ttl=PROFILE_CACHE_TTL_SEC, maxsize=1000)
+    async def _player_progress(self, user_id: str) -> list[dict]:
+        rows = await self.connector.get_user_challenge_progress(user_id)
+        views = build_challenge_views(self.challenges, rows, datetime.now(timezone.utc))
+        return [
+            {
+                'key': view.key,
+                'name': view.name,
+                'status': view.status.value,
+                'summary': view.summary,
+                'completed_at': view.completed_at.isoformat() if view.completed_at else None,
+                'expires_at': view.expires_at.isoformat() if view.expires_at else None,
+            }
+            for view in views
+        ]
 
     @authenticated
     async def _v1_achievement(self, request: web.Request, _user: DbUser) -> web.Response:

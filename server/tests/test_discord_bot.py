@@ -1207,7 +1207,7 @@ class DiscordBotTest(unittest.IsolatedAsyncioTestCase):
         user_id = await self._setup_progress(Broken())
         await self.conn.save_challenge_progress(user_id, 'advent-2026', '3')
 
-        with self.assertLogs('qr.bot', level='ERROR'):
+        with self.assertLogs('QRServer.achievements.progress_view', level='ERROR'):
             await self.bot._progress(self.interaction, 'advent-2026')
 
         self.interaction.response.send_message.assert_called_once_with(

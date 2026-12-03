@@ -76,3 +76,35 @@ export async function fetchAchievement(key: string): Promise<AchievementResult> 
     return { status: "error" }
   }
 }
+
+export type ChallengeStatus = "not_started" | "in_progress" | "completed" | "expired"
+
+// One challenge as seen by one player. Only the player themself can load these.
+export type ChallengeProgress = {
+  key: string
+  name: string
+  status: ChallengeStatus
+  // Progress text formatted by the server, empty if there is nothing to show
+  summary: string
+  completed_at: string | null
+  // When the challenge itself ends
+  expires_at: string | null
+}
+
+export type PlayerProgressResult =
+  | { status: "ok"; challenges: ChallengeProgress[] }
+  | { status: "forbidden" }
+  | { status: "error" }
+
+export async function fetchPlayerProgress(username: string): Promise<PlayerProgressResult> {
+  try {
+    const res = await apiFetch(`/api/v1/players/${encodeURIComponent(username)}/progress`)
+    if (res.status === 403) return { status: "forbidden" }
+    if (!res.ok) return { status: "error" }
+    const body = (await res.json()) as { challenge_progresses: ChallengeProgress[] }
+    return { status: "ok", challenges: body.challenge_progresses }
+  } catch (e) {
+    console.error("failed to load challenge progress:", e)
+    return { status: "error" }
+  }
+}

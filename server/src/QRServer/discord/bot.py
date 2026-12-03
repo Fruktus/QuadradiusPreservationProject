@@ -4,6 +4,7 @@ import re
 from hashlib import md5
 
 from QRServer.achievements import Challenge, CHALLENGES
+from QRServer.achievements.progress_view import format_progress
 from QRServer.common.utils import utils
 from QRServer.common.utils.cache import ttl_cache
 from QRServer.config import Config
@@ -861,11 +862,7 @@ class DiscordBot:
         if progress.completed_at:
             return f"Completed <t:{int(progress.completed_at.timestamp())}:f>."
 
-        try:
-            text = challenge.pretty_print_progress(challenge.decode_progress(progress.progress)).strip()
-        except Exception:
-            log.exception(f"Failed to format progress of challenge '{challenge.key}' for user {progress.user_id}")
-            text = ''
+        text = format_progress(challenge, progress)
 
         if progress.has_expired:
             return "Expired before it was completed." + (f"\n{text}" if text else "")

@@ -1238,6 +1238,26 @@ class DbTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res['timed'], await self.conn.get_challenge_progress(user_id, 'timed'))
         self.assertIsNone(res['new'])
 
+    async def test_user_challenge_progress(self):
+        user_id = await self.conn.create_member('test_user', b'password', '11111111111')
+        other_id = await self.conn.create_member('other_user', b'password', '22222222222')
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+
+        self.assertEqual(await self.conn.get_user_challenge_progress(user_id), [])
+
+        await self.conn.save_challenge_progress(user_id, 'started', '1')
+        await self.conn.save_challenge_progress(user_id, 'done', '3', completed_at=now)
+        await self.conn.save_challenge_progress(user_id, 'expired', '4', expires_at=now - timedelta(days=1))
+        await self.conn.save_challenge_progress(other_id, 'started', '9')
+
+        # unlike the open ones, everything of the user is returned (done and expired too), and only theirs
+        res = await self.conn.get_user_challenge_progress(user_id)
+        self.assertEqual([p.challenge_key for p in res], ['done', 'expired', 'started'])
+        self.assertTrue(all(p.user_id == user_id for p in res))
+        self.assertEqual(res[0].completed_at, now)
+        self.assertEqual(res[1].expires_at, now - timedelta(days=1))
+        self.assertEqual(res[2], await self.conn.get_challenge_progress(user_id, 'started'))
+
     async def test_unrewarded_challenge_users(self):
         done_id = await self.conn.create_member('done_user', b'password', '11111111111')
         pending_id = await self.conn.create_member('pending_user', b'password', '22222222222')

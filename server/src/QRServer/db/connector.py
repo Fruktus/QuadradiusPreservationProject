@@ -1728,6 +1728,31 @@ class DbConnector:
                 expires_at=timestamp_to_datetime(row[5]),
             )
 
+    async def get_user_challenge_progress(self, user_id: str) -> list[ChallengeProgress]:
+        """All of the user's challenge progress rows, whatever their state (started, completed or expired).
+        Unlike `get_open_challenge_progress` this is meant for display, not for dispatching."""
+        async with self._transaction("r") as c:
+            await c.execute(
+                "select user_id, challenge_key, progress, completed_at,"
+                " updated_at, expires_at"
+                " from challenge_progress"
+                " where user_id = ?"
+                " order by challenge_key",
+                (user_id,)
+            )
+            rows = await c.fetchall()
+            return [
+                ChallengeProgress(
+                    user_id=row[0],
+                    challenge_key=row[1],
+                    progress=row[2],
+                    completed_at=timestamp_to_datetime(row[3]),
+                    updated_at=datetime.fromtimestamp(row[4], tz=timezone.utc),
+                    expires_at=timestamp_to_datetime(row[5]),
+                )
+                for row in rows
+            ]
+
     async def get_open_challenge_progress(self, user_id: str,
                                           challenge_keys: list[str]) -> dict[str, ChallengeProgress | None]:
         """Using the provided list of challenges (defined statically in manager) build a list of

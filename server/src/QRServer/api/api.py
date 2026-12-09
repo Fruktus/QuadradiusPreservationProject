@@ -8,6 +8,7 @@ from urllib.parse import quote
 from QRServer.achievements import Challenge, CHALLENGES
 from QRServer.achievements.progress_view import build_challenge_views
 from QRServer.api.auth import authenticated, decode_token, make_access_token, make_refresh_token
+from QRServer.common.utils import utils
 from QRServer.common.utils.cache import ttl_cache
 from QRServer.config import Config
 from QRServer.db.connector import DbConnector, timestamp_to_datetime
@@ -20,6 +21,9 @@ log = logging.getLogger('qr.api')
 
 # How long a player profile is served from memory
 PROFILE_CACHE_TTL_SEC = 10 * 60  # 10 minutes
+
+# How long the leaderboard is served from memory
+LEADERBOARD_CACHE_TTL_SEC = 10 * 60  # 10 minutes
 
 # How long a single achievement definition is cached by browser
 ACHIEVEMENT_MAX_AGE_SEC = 7 * 24 * 3600  # 7 days
@@ -92,6 +96,9 @@ class ApiServer:
             # Players
             web.get('/api/v1/players/{username}', self._v1_player_profile),
             web.get('/api/v1/players/{username}/progress', self._v1_player_progress),
+
+            # Leaderboard
+            web.get('/api/v1/leaderboard', self._v1_leaderboard),
 
             # Achievements (there is deliberately no endpoint listing all of them)
             web.get('/api/v1/achievements/{key}', self._v1_achievement),
@@ -260,6 +267,42 @@ class ApiServer:
                 for achievement in achievements
             ],
         }
+
+    @authenticated
+    async def _v1_leaderboard(self, _request: web.Request, _user: DbUser) -> web.Response:
+        now = datetime.now(timezone.utc)
+        return web.json_response(
+            await self._leaderboard(now.year, now.month),
+            status=200,
+            headers={
+                'Cache-Control': f'private, max-age={LEADERBOARD_CACHE_TTL_SEC}',
+                'Vary': 'Authorization',
+            },
+        )
+
+    @ttl_cache(ttl=LEADERBOARD_CACHE_TTL_SEC, maxsize=2)
+    async def _leaderboard(self, year: int, month: int) -> dict:
+        start_date, end_date = utils.make_month_dates(month, year)
+        ranking = await self.connector.get_ranking(
+            start_date=start_date,
+            end_date=end_date,
+            ranked_only=self.config.leaderboards_ranked_only.get(),
+            include_void=self.config.leaderboards_include_void.get(),
+        )
+        leaderboard_view = {
+            'year': year,
+            'month': month,
+            # get_ranking already returns the entries ordered, best first
+            'entries': [
+                {
+                    'position': position,
+                    'username': entry.username,
+                    'rating': entry.rating,
+                }
+                for position, entry in enumerate(ranking, start=1)
+            ],
+        }
+        return {'leaderboard': leaderboard_view}
 
     @authenticated
     async def _v1_player_progress(self, request: web.Request, user: DbUser) -> web.Response:

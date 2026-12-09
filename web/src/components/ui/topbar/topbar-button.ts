@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 // so the bar's row height is defined in exactly one place.
 export const topbarItemSize = "h-[18px] [@media(pointer:coarse)]:h-[22px] rounded-[2px]"
 
-export type TopbarBtnColor = "red" | "purple"
+export type TopbarBtnColor = "red" | "purple" | "orange"
 
 const topbarBtnBase = cn(
   "inline-flex shrink-0 select-none items-center justify-center",
@@ -27,6 +27,15 @@ const topbarBtnColors: Record<TopbarBtnColor, string> = {
     "active:bg-[#c73c22] active:!text-[#5c150c] active:border-[#7a2210]",
     "active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.35),inset_0_-1px_0_#7a2210]",
     "focus-visible:ring-[#e2472f]",
+  ),
+  orange: cn(
+    "border-[#201004] bg-[#3a2008] !text-[#e8c28a]",
+    "shadow-[inset_0_1px_0_rgba(255,200,130,0.25),inset_0_-2px_0_#1a0c03]",
+    "hover:bg-[#f0a02a] hover:!text-[#6e3d08] hover:border-[#a8650f]",
+    "hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-2px_0_#a8650f]",
+    "active:bg-[#d98a1c] active:!text-[#552e06] active:border-[#8a520c]",
+    "active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.35),inset_0_-1px_0_#8a520c]",
+    "focus-visible:ring-[#f0a02a]",
   ),
   purple: cn(
     "border-[#0e0620] bg-[#2a1650] !text-[#b9a6e8]",

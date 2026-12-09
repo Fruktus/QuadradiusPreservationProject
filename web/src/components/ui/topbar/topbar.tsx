@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import FullscreenToggle from '@/components/ui/fullscreen-toggle';
 import DiscordButton from '@/components/ui/topbar/discord-button';
 import FestiveToggle from '@/components/ui/topbar/festive-toggle';
+import LeaderboardButton from '@/components/ui/topbar/leaderboard-button';
 import UserStatus from '@/components/ui/topbar/user-status';
 import { topbarBtn } from '@/components/ui/topbar/topbar-button';
 import { cn } from '@/lib/utils';
@@ -50,6 +51,7 @@ export default function Topbar() {
           Manual
         </a>
         <DiscordButton />
+        <LeaderboardButton />
         <FestiveToggle />
       </div>
       <div className="relative flex min-w-0 items-center">

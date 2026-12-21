@@ -18,6 +18,7 @@ from QRServer.game.gameserver import GameServer
 from QRServer.lobby.lobbyclient import LobbyClientHandler
 from QRServer.lobby.lobbyserver import LobbyServer
 from QRServer.scheduler.scheduler import Scheduler
+from QRServer.achievements.challenges.winter_2026 import WinterFinalizeTask
 from QRServer.scheduler.tasks import MonthlyLeaderboardTask, EventEmbedTask
 
 log = logging.getLogger('qr.server')
@@ -157,6 +158,7 @@ class QRServer:
         if self._discord_bot is not None:
             self._scheduler.register(MonthlyLeaderboardTask(self.connector, self._discord_bot))
             self._scheduler.register(EventEmbedTask(self._discord_bot))
+        self._scheduler.register(WinterFinalizeTask(self.connector))
         self.start_task("Scheduler", self._scheduler.run())
 
         self._game_server = GameServer(self.config, self.connector)

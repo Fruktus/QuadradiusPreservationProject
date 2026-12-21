@@ -14,6 +14,8 @@ from QRServer.common.messages import GetPowerSquareMessage, Message, RemovePlaye
 from QRServer.config import Config
 from QRServer.db.connector import DbConnector
 from QRServer.db.models import DbMatchReport, DbRecordedMessage
+from QRServer.achievements.challenges.winter_2026 import WinterFinalizeTask
+from QRServer.scheduler.scheduler import Scheduler
 from QRServer.scheduler.tasks.event_embed import EventEmbedTask
 
 EMBED_LIMITS = {'title': 256, 'description': 4096, 'field_value': 1024, 'total': 6000}
@@ -149,7 +151,8 @@ class WinterCalendar2026Test(EventTimeline, unittest.TestCase):
         self.challenge = WinterCalendar2026()
 
     def tasks(self, now: datetime):
-        return self.challenge.scheduled_tasks(now)
+        """The daily posts"""
+        return [t for t in self.challenge.scheduled_tasks(now) if t.handler == self.challenge.POST_HANDLER]
 
     def day_of(self, started_at: datetime) -> int | None:
         day = self.challenge._day_of(SimpleNamespace(started_at=started_at))  # type: ignore[arg-type]
@@ -194,6 +197,11 @@ class WinterCalendar2026Test(EventTimeline, unittest.TestCase):
 
     def test_nothing_is_scheduled_after_the_event(self):
         self.assertEqual(self.tasks(self.challenge.EVENT_END), [])
+
+    def test_finalization_is_scheduled_even_after_the_event(self):
+        task = self.challenge.scheduled_tasks(self.challenge.FINALIZE_AT + timedelta(days=1))[-1]
+        self.assertEqual(task.handler, WinterFinalizeTask.name)
+        self.assertEqual(task.run_at, self.challenge.FINALIZE_AT)
 
     def test_scheduling_is_repeatable(self):
         self.assertEqual(self.tasks(self.BEFORE_EVENT), self.tasks(self.BEFORE_EVENT))
@@ -408,11 +416,11 @@ class WinterCalendar2026EventTest(EventTimeline, unittest.IsolatedAsyncioTestCas
             await self.play(passes, opens + timedelta(hours=3))
             self.assertEqual(await self.done_days(), before + [day], f'day {day}: a repeat changed the progress')
 
-            if day < 24:
-                self.assertEqual(await self.awarded(), [], f'day {day}: rewarded too early')
+            self.assertEqual(await self.awarded(), [], f'day {day}: rewarded too early')
 
+        await self.finalize()
         progress = await self.conn.get_challenge_progress(self.player, self.KEY)
-        self.assertEqual(progress.completed_at, self.opens_at(24) + timedelta(hours=2, seconds=passes.seconds))
+        self.assertIsNotNone(progress.completed_at)
         self.assertEqual(await self.awarded(), [self.challenge.reward_key])
 
     async def test_opponent_only_gets_the_days_which_do_not_need_a_recording(self):
@@ -434,6 +442,29 @@ class WinterCalendar2026EventTest(EventTimeline, unittest.IsolatedAsyncioTestCas
         self.assertEqual(await self.awarded(), [])
         progress = await self.conn.get_challenge_progress(self.player, self.KEY)
         self.assertIsNone(progress.completed_at)
+
+    async def finalize(self):
+        """Schedule the tasks and let the real scheduler run the finalization"""
+        with patch('QRServer.achievements.manager.datetime', FrozenDatetime):
+            await self.manager.schedule_tasks()
+        scheduler = Scheduler(self.conn, self.config, clock=lambda: self.challenge.FINALIZE_AT)
+        scheduler.register(WinterFinalizeTask(self.conn))
+        # the posts are due as well, but are not what is tested here
+        for task in await self.conn.get_scheduled_tasks():
+            if task.handler == self.challenge.POST_HANDLER:
+                await self.conn.delete_scheduled_task(task.id)
+        self.assertEqual(await scheduler.tick(), 1)
+
+    async def test_reward_needs_the_required_number_of_days(self):
+        required = self.challenge.DAYS_REQUIRED
+        for user, count in ((self.player, required), (self.rival, required - 1)):
+            await self.conn.save_challenge_progress(
+                user, self.KEY, self.challenge.encode_progress(list(range(1, count + 1))))
+
+        await self.finalize()
+
+        self.assertEqual(await self.awarded(), [self.challenge.reward_key])
+        self.assertEqual(await self.awarded(self.rival), [])
 
     async def test_days_are_decided_by_the_start_of_the_match(self):
         day_end = self.opens_at(2)
@@ -460,7 +491,8 @@ class WinterCalendar2026EventTest(EventTimeline, unittest.IsolatedAsyncioTestCas
             await self.manager.schedule_tasks()
             await self.manager.schedule_tasks()  # a restart does not duplicate anything
 
-        tasks = {task.id: task for task in await self.conn.get_scheduled_tasks()}
+        tasks = {task.id: task for task in await self.conn.get_scheduled_tasks()
+                 if task.handler == self.challenge.POST_HANDLER}
         # NOW is during day 12, the finished days are not created
         self.assertEqual(sorted(tasks), [f'{self.KEY}:day-{day:02d}' for day in range(12, 25)])
         for day in range(12, 25):

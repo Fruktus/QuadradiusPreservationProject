@@ -9,7 +9,8 @@ class WinterCalendar2026(Challenge):
     """
     Winter Calendar 2026 event - The Great Christmas Mix-Up.
 
-    One task a day, complete them all to get the reward.
+    One task a day, complete at least DAYS_REQUIRED of them to get the reward.
+    The reward is granted after the event, by WinterFinalizeTask.
     A day which was missed stays missed.
     Every day starts and ends at 12:00 UTC.
     The progress is the sorted list of the completed days.
@@ -24,6 +25,9 @@ class WinterCalendar2026(Challenge):
     DAY_LENGTH = timedelta(days=1)
     EVENT_END = EVENT_START + 24 * DAY_LENGTH
 
+    DAYS_REQUIRED = 20
+    FINALIZE_AT = EVENT_END + timedelta(hours=2)  # lets matches started on day 24 finish
+    FINALIZE_HANDLER = 'winter_2026_finalize'
     GRACE = timedelta(days=7)  # the progress is still shown (and the reward reconciled) after the event
     POST_HANDLER = 'event_embed'  # Scheduled Discord Embed poster task
     POST_COLOR = 0xC0392B  # Christmas red
@@ -60,16 +64,19 @@ class WinterCalendar2026(Challenge):
             return None
 
         done = sorted({*progress, day.day_number})
-        return Outcome(done, completed=len(done) == len(self._days))
+        return Outcome(done)  # completed by WinterFinalizeTask
 
     def scheduled_tasks(self, now: datetime) -> list[ScheduledTaskData]:
         """This event is time-dependent, so it needs daily posts with objectives.
         Idempotent before posting, not (re)created if its already past their time"""
-        return [
+        posts = [
             ScheduledTaskData(self._task_id(day), self.POST_HANDLER, self._opens_at(day), self._embed(day))
             for day in self._days.values()
             if self._closes_at(day) > now
         ]
+        # Always returned, so a deploy after FINALIZE_AT still runs it
+        finalize = ScheduledTaskData(f'{self.key}:finalize', self.FINALIZE_HANDLER, self.FINALIZE_AT, {})
+        return [*posts, finalize]
 
     # # # # # # # # # # #
     # Dedicated helper  #

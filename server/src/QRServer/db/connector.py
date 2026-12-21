@@ -1753,6 +1753,35 @@ class DbConnector:
                 for row in rows
             ]
 
+    async def get_all_challenge_progress(self, challenge_key: str,
+                                         completed: bool | None = None) -> list[ChallengeProgress]:
+        """All users' progress rows of the challenge, whatever their state (started, completed or expired).
+        `completed` narrows them down to the completed (True) or not completed (False) ones,
+        None returns both."""
+        query = (
+            "select user_id, challenge_key, progress, completed_at,"
+            " updated_at, expires_at"
+            " from challenge_progress"
+            " where challenge_key = ?"
+        )
+        if completed is not None:
+            query += " and completed_at is not null" if completed else " and completed_at is null"
+
+        async with self._transaction("r") as c:
+            await c.execute(query + " order by user_id", (challenge_key,))
+            rows = await c.fetchall()
+            return [
+                ChallengeProgress(
+                    user_id=row[0],
+                    challenge_key=row[1],
+                    progress=row[2],
+                    completed_at=timestamp_to_datetime(row[3]),
+                    updated_at=datetime.fromtimestamp(row[4], tz=timezone.utc),
+                    expires_at=timestamp_to_datetime(row[5]),
+                )
+                for row in rows
+            ]
+
     async def get_open_challenge_progress(self, user_id: str,
                                           challenge_keys: list[str]) -> dict[str, ChallengeProgress | None]:
         """Using the provided list of challenges (defined statically in manager) build a list of
